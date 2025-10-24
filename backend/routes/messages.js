@@ -11,7 +11,9 @@ const router = express.Router();
 // @access  Private
 router.get('/conversations', protect, async (req, res) => {
   try {
+    console.log('Fetching conversations for user:', req.user._id);
     const conversations = await Message.getUserConversations(req.user._id);
+    console.log('Conversations found:', conversations.length);
 
     res.json({
       success: true,
@@ -21,16 +23,74 @@ router.get('/conversations', protect, async (req, res) => {
     console.error('Get conversations error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error'
+      message: 'Server error',
+      error: error.message
     });
   }
 });
+
+// Add a new route to mark messages as seen
+router.put('/seen/:conversationId', protect, async (req, res) => {
+  try {
+    const { conversationId } = req.params;
+    
+    // Mark all unseen messages in the conversation as seen
+    const result = await Message.updateMany(
+      {
+        conversationId: conversationId,
+        receiver: req.user._id,
+        isSeen: false
+      },
+      { 
+        isSeen: true, 
+        seenAt: new Date() 
+      }
+    );
+
+    res.json({
+      success: true,
+      message: 'Messages marked as seen',
+      data: { modifiedCount: result.modifiedCount }
+    });
+  } catch (error) {
+    console.error('Mark as seen error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error',
+      error: error.message
+    });
+  }
+});
+
+// Update the get conversations route to include seen status
+router.get('/conversations', protect, async (req, res) => {
+  try {
+    console.log('Fetching conversations for user:', req.user._id);
+    const conversations = await Message.getUserConversations(req.user._id);
+    console.log('Conversations found:', conversations.length);
+
+    res.json({
+      success: true,
+      data: { conversations }
+    });
+  } catch (error) {
+    console.error('Get conversations error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error',
+      error: error.message
+    });
+  }
+});
+
 
 // @desc    Get conversation between two users
 // @route   GET /api/messages/conversation/:userId
 // @access  Private
 router.get('/conversation/:userId', protect, async (req, res) => {
   try {
+    console.log('Fetching conversation between:', req.user._id, 'and', req.params.userId);
+    
     const otherUser = await User.findById(req.params.userId);
     if (!otherUser) {
       return res.status(404).json({
@@ -40,6 +100,7 @@ router.get('/conversation/:userId', protect, async (req, res) => {
     }
 
     const messages = await Message.getConversation(req.user._id, req.params.userId);
+    console.log('Messages found:', messages.length);
 
     // Mark messages as read
     await Message.updateMany(
@@ -58,7 +119,7 @@ router.get('/conversation/:userId', protect, async (req, res) => {
         otherUser: {
           id: otherUser._id,
           name: otherUser.name,
-          avatar: otherUser.profile.avatar,
+          avatar: otherUser.profile?.avatar || '',
           isVerified: otherUser.isVerified
         }
       }
@@ -67,7 +128,8 @@ router.get('/conversation/:userId', protect, async (req, res) => {
     console.error('Get conversation error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error'
+      message: 'Server error',
+      error: error.message
     });
   }
 });
@@ -100,6 +162,8 @@ router.post('/', protect, [
 
     const { receiver, content, relatedSkill } = req.body;
 
+    console.log('Sending message from', req.user._id, 'to', receiver);
+
     // Check if receiver exists
     const receiverUser = await User.findById(receiver);
     if (!receiverUser) {
@@ -117,19 +181,41 @@ router.post('/', protect, [
       });
     }
 
+    // Create a conversation ID
+    const ids = [req.user._id.toString(), receiver].sort();
+    const conversationId = ids.join('_');
+
     // Create message
     const message = await Message.create({
       sender: req.user._id,
       receiver,
       content,
+      conversationId, // Explicitly set the conversationId
       relatedSkill
     });
 
+    // Populate the message with sender and receiver details
     await message.populate([
       { path: 'sender', select: 'name profile.avatar' },
       { path: 'receiver', select: 'name profile.avatar' },
       { path: 'relatedSkill', select: 'title category' }
     ]);
+
+    console.log('Message created with ID:', message._id);
+
+    // Emit socket event for real-time messaging
+    if (req.app.get('io')) {
+      req.app.get('io').to(`user_${receiver}`).emit('newMessage', {
+        message: {
+          id: message._id,
+          senderId: message.sender._id,
+          sender: message.sender.name,
+          content: message.content,
+          timestamp: message.createdAt
+        },
+        conversationId: message.conversationId
+      });
+    }
 
     res.status(201).json({
       success: true,
@@ -140,7 +226,8 @@ router.post('/', protect, [
     console.error('Send message error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error'
+      message: 'Server error',
+      error: error.message
     });
   }
 });
@@ -177,7 +264,8 @@ router.put('/:id/read', protect, async (req, res) => {
     console.error('Mark as read error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error'
+      message: 'Server error',
+      error: error.message
     });
   }
 });
@@ -215,7 +303,8 @@ router.delete('/:id', protect, async (req, res) => {
     console.error('Delete message error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error'
+      message: 'Server error',
+      error: error.message
     });
   }
 });
@@ -238,7 +327,8 @@ router.get('/unread-count', protect, async (req, res) => {
     console.error('Get unread count error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error'
+      message: 'Server error',
+      error: error.message
     });
   }
 });

@@ -1,15 +1,68 @@
-import React, { useState } from 'react';
+// Navbar.jsx
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { navLinks } from '../../constants';
-import { FaBars, FaTimes, FaUser, FaSignOutAlt, FaComments, FaShieldAlt } from 'react-icons/fa';
+import { FaBars, FaTimes, FaUser, FaSignOutAlt, FaComments, FaShieldAlt, FaCircle } from 'react-icons/fa';
 import { useAuth } from '../../contexts/AuthContext';
+import { useSocket } from '../../contexts/SocketContext';
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { isConnected, authenticate } = useSocket();
+
+  // Fetch unread message count
+  useEffect(() => {
+    const fetchUnreadCount = async () => {
+      if (!user) return;
+      
+      try {
+        const token = localStorage.getItem('token');
+        const response = await fetch('http://localhost:5000/api/messages/unread-count', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+
+        const data = await response.json();
+        if (data.success) {
+          setUnreadCount(data.data.unreadCount);
+        }
+      } catch (error) {
+        console.error('Error fetching unread count:', error);
+      }
+    };
+
+    fetchUnreadCount();
+
+    // Set up an interval to refresh the count periodically
+    const interval = setInterval(fetchUnreadCount, 30000); // Every 30 seconds
+
+    // Listen for new messages to update the count
+    const handleNewMessage = () => {
+      fetchUnreadCount();
+    };
+
+    window.addEventListener('newMessage', handleNewMessage);
+    window.addEventListener('messageRead', handleNewMessage);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('newMessage', handleNewMessage);
+      window.removeEventListener('messageRead', handleNewMessage);
+    };
+  }, [user]);
+
+  // Authenticate with socket when user is available and socket is connected
+  useEffect(() => {
+    if (user && isConnected && authenticate) {
+      authenticate({ userId: user.id });
+    }
+  }, [user, isConnected, authenticate]);
 
   const toggleMenu = () => {
     setIsOpen(!isOpen);
@@ -23,6 +76,21 @@ const Navbar = () => {
     logout();
     navigate('/');
     setShowUserMenu(false);
+  };
+
+  // Filter navigation links based on user status and type
+  const getFilteredNavLinks = () => {
+    return navLinks.filter(link => {
+      // If user is not logged in, hide profile, messages, and post-skill
+      if (!user) {
+        return !['/profile', '/messages', '/post-skill'].includes(link.href);
+      }
+      
+      // If user is logged in, show all links except:
+      // - Clients don't see "Post Skill" link
+      // - All users see profile and messages in the user menu instead of main nav
+      return link.href !== '/post-skill' && !['/profile', '/messages'].includes(link.href);
+    });
   };
 
   return (
@@ -41,13 +109,7 @@ const Navbar = () => {
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center space-x-1">
-            {navLinks.filter(link => {
-              // Show different links based on user type
-              if (!user) return link.href !== '/profile' && link.href !== '/messages' && link.href !== '/post-skill';
-              if (user.userType === 'worker') return link.href !== '/profile' && link.href !== '/messages';
-              // Clients don't see "Post Skill" link
-              return link.href !== '/post-skill' && link.href !== '/profile' && link.href !== '/messages';
-            }).map((link) => (
+            {getFilteredNavLinks().map((link) => (
               <Link
                 key={link.href}
                 to={link.href}
@@ -74,7 +136,14 @@ const Navbar = () => {
                       : 'text-gray-700 hover:text-blue-600 hover:bg-blue-50'
                   }`}
                 >
-                  <FaComments size={16} />
+                  <div className="relative">
+                    <FaComments size={16} />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </div>
                   <span>Messages</span>
                 </Link>
                 <div className="relative">
@@ -82,12 +151,25 @@ const Navbar = () => {
                     onClick={() => setShowUserMenu(!showUserMenu)}
                     className="flex items-center space-x-2 px-3 py-2 rounded-lg text-gray-700 hover:text-blue-600 hover:bg-blue-50 transition-all duration-200"
                   >
-                    <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                      <span className="text-white text-sm font-bold">
-                        {user.name?.charAt(0)?.toUpperCase() || 'U'}
-                      </span>
+                    <div className="relative">
+                      <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
+                        <span className="text-white text-sm font-bold">
+                          {user.name?.charAt(0)?.toUpperCase() || 'U'}
+                        </span>
+                      </div>
+                      {/* Online status indicator */}
+                      {isConnected && (
+                        <div className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></div>
+                      )}
                     </div>
-                    <span className="text-sm font-medium max-w-24 truncate">{user.name}</span>
+                    <div className="text-sm font-medium max-w-24 truncate flex items-center">
+                      <span>{user.name}</span>
+                      {isConnected && (
+                        <span className="ml-2 text-xs text-green-600 font-medium flex items-center">
+                          <FaCircle size={8} className="mr-1" /> Online
+                        </span>
+                      )}
+                    </div>
                   </button>
                   {showUserMenu && (
                     <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-2xl py-2 z-50 border border-gray-100">
@@ -166,11 +248,7 @@ const Navbar = () => {
         <div className="md:hidden bg-white/95 backdrop-blur-lg border-t border-gray-100">
           <div className="px-4 pt-4 pb-6 space-y-2">
             {/* Main Navigation Links */}
-            {navLinks.filter(link => {
-              if (!user) return link.href !== '/profile' && link.href !== '/messages';
-              if (user.userType === 'worker') return link.href !== '/profile' && link.href !== '/messages';
-              return link.href !== '/post-skill' && link.href !== '/profile' && link.href !== '/messages';
-            }).map((link) => (
+            {getFilteredNavLinks().map((link) => (
               <Link
                 key={link.href}
                 to={link.href}
@@ -189,13 +267,26 @@ const Navbar = () => {
             {user ? (
               <div className="border-t border-gray-200 pt-4 mt-4 space-y-2">
                 <div className="flex items-center px-4 py-2">
-                  <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center mr-3">
-                    <span className="text-white text-sm font-bold">
-                      {user.name?.charAt(0)?.toUpperCase() || 'U'}
-                    </span>
+                  <div className="relative">
+                    <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center mr-3">
+                      <span className="text-white text-sm font-bold">
+                        {user.name?.charAt(0)?.toUpperCase() || 'U'}
+                      </span>
+                    </div>
+                    {/* Online status indicator for mobile */}
+                    {isConnected && (
+                      <div className="absolute bottom-0 right-3 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></div>
+                    )}
                   </div>
                   <div>
-                    <div className="text-sm font-medium text-gray-900">{user.name}</div>
+                    <div className="text-sm font-medium text-gray-900 flex items-center">
+                      {user.name}
+                      {isConnected && (
+                        <span className="ml-2 text-xs text-green-600 font-medium flex items-center">
+                          <FaCircle size={8} className="mr-1" /> Online
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs text-gray-500 capitalize">{user.userType}</div>
                   </div>
                 </div>
@@ -203,15 +294,42 @@ const Navbar = () => {
                 <Link
                   to="/messages"
                   onClick={closeMenu}
-                  className={`block px-4 py-3 rounded-lg text-base font-medium transition-all duration-200 ${
+                  className={`block px-4 py-3 rounded-lg text-base font-medium transition-all duration-200 relative ${
                     location.pathname === '/messages'
                       ? 'text-white bg-gradient-to-r from-blue-600 to-purple-600 shadow-lg'
                       : 'text-gray-700 hover:text-blue-600 hover:bg-blue-50'
                   }`}
                 >
-                  <FaComments className="inline mr-3" />
-                  Messages
+                  <div className="flex items-center">
+                    <FaComments className="inline mr-3" />
+                    <span>Messages</span>
+                    {unreadCount > 0 && (
+                      <span className="ml-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </div>
                 </Link>
+
+                <Link
+                  to="/profile"
+                  onClick={closeMenu}
+                  className="block px-4 py-3 rounded-lg text-base font-medium transition-all duration-200 flex items-center text-gray-700 hover:text-blue-600 hover:bg-blue-50"
+                >
+                  <FaUser className="inline mr-3" />
+                  Profile
+                </Link>
+
+                {user?.userType === 'worker' && (
+                  <Link
+                    to="/post-skill"
+                    onClick={closeMenu}
+                    className="block px-4 py-3 rounded-lg text-base font-medium transition-all duration-200 flex items-center text-gray-700 hover:text-blue-600 hover:bg-blue-50"
+                  >
+                    <FaUser className="inline mr-3" />
+                    Post Skill
+                  </Link>
+                )}
 
                 {user?.email === 'admin@gmail.com' && (
                   <Link

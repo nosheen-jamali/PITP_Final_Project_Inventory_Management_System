@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FaPaperPlane, FaMicrophone, FaSmile } from 'react-icons/fa';
+import { FaPaperPlane, FaSmile } from 'react-icons/fa';
 
 const MessageInput = ({ onSendMessage, disabled = false }) => {
   const [message, setMessage] = useState('');
@@ -20,20 +20,20 @@ const MessageInput = ({ onSendMessage, disabled = false }) => {
   };
 
   return (
-    <div className="bg-[#202c33] px-4 py-3 flex items-end space-x-3">
-      <button className="text-[#8696a0] hover:text-[#e9edef] transition-colors p-2">
+    <div className="bg-white px-4 py-3 flex items-end space-x-3 border-t border-gray-200">
+      <button className="text-gray-500 hover:text-gray-700 transition-colors p-2">
         <FaSmile size={20} />
       </button>
 
       <div className="flex-1 relative">
-        <input
-          type="text"
+        <textarea
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           onKeyPress={handleKeyPress}
           placeholder="Type your message..."
           disabled={disabled}
-          className="w-full px-4 py-3 bg-[#2a3942] text-[#e9edef] placeholder-[#8696a0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#00a884] disabled:opacity-50 disabled:cursor-not-allowed"
+          rows={1}
+          className="w-full px-4 py-3 bg-gray-50 text-gray-900 placeholder-gray-500 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#0A66C2] focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed resize-none"
         />
       </div>
 
@@ -41,9 +41,9 @@ const MessageInput = ({ onSendMessage, disabled = false }) => {
         type="submit"
         disabled={!message.trim() || disabled}
         onClick={handleSubmit}
-        className="bg-[#00a884] text-white p-3 rounded-full hover:bg-[#029b79] transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#00a884]"
+        className="bg-[#0A66C2] text-white p-3 rounded-full hover:bg-[#004182] transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#0A66C2]"
       >
-        {message.trim() ? <FaPaperPlane size={16} /> : <FaMicrophone size={16} />}
+        <FaPaperPlane size={16} />
       </button>
     </div>
   );
