@@ -67,9 +67,10 @@ router.post('/register', [
   body('phone')
     .matches(/^\+?[\d\s\-\(\)]+$/)
     .withMessage('Please provide a valid phone number'),
-  body('userType')
-    .isIn(['worker', 'client', 'admin'])
-    .withMessage('User type must be either worker, client, or admin')
+  body('role')
+    .optional()
+    .isIn(['admin', 'staff', 'customer'])
+    .withMessage('Role must be either admin, staff, or customer')
 ], async (req, res) => {
   try {
     // Check for validation errors
@@ -82,7 +83,7 @@ router.post('/register', [
       });
     }
 
-    const { name, email, password, phone, userType } = req.body;
+    const { name, email, password, phone, role = 'customer' } = req.body;
 
     // Check if user already exists
     const existingUser = await User.findOne({ email });
@@ -99,7 +100,7 @@ router.post('/register', [
       email,
       password,
       phone,
-      userType
+      role
     });
 
     // Generate token
@@ -116,7 +117,7 @@ router.post('/register', [
           id: user._id,
           name: user.name,
           email: user.email,
-          userType: user.userType,
+          role: user.role,
           profile: user.profile
         },
         token
@@ -196,7 +197,7 @@ router.post('/login', [
           id: user._id,
           name: user.name,
           email: user.email,
-          userType: user.userType,
+          role: user.role,
           profile: user.profile
         },
         token
@@ -226,7 +227,7 @@ router.get('/me', protect, async (req, res) => {
           name: user.name,
           email: user.email,
           phone: user.phone,
-          userType: user.userType,
+          role: user.role,
           profile: user.profile,
           isVerified: user.isVerified,
           createdAt: user.createdAt
@@ -278,8 +279,8 @@ router.put('/profile', protect, [
     }
 
     const allowedFields = [
-      'name', 'phone', 'profile.bio', 'profile.location',
-      'profile.experience', 'profile.skills', 'profile.avatar'
+      'name', 'phone', 'profile.address',
+      'profile.position', 'profile.department', 'profile.avatar'
     ];
 
     const updates = {};
@@ -311,7 +312,7 @@ router.put('/profile', protect, [
           name: user.name,
           email: user.email,
           phone: user.phone,
-          userType: user.userType,
+          role: user.role,
           profile: user.profile
         }
       }
@@ -353,7 +354,7 @@ router.post('/upload-profile-picture', protect, upload.single('profilePicture'),
           name: user.name,
           email: user.email,
           phone: user.phone,
-          userType: user.userType,
+          role: user.role,
           profile: user.profile
         },
         profilePictureUrl: `/uploads/profiles/${req.file.filename}`

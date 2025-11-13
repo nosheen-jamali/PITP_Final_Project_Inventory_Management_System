@@ -64,10 +64,10 @@ const protect = async (req, res, next) => {
 // Grant access to specific roles
 const authorize = (...roles) => {
   return (req, res, next) => {
-    if (!roles.includes(req.user.userType) && !roles.includes(req.user.role)) {
+    if (!roles.includes(req.user.role)) {
       return res.status(403).json({
         success: false,
-        message: `User role ${req.user.userType || req.user.role} is not authorized to access this route`
+        message: `User role ${req.user.role} is not authorized to access this route`
       });
     }
     next();
@@ -87,8 +87,9 @@ const ownerOrAdmin = (model) => {
         });
       }
 
-      // Check if user owns the resource
-      if (resource.provider && resource.provider.toString() !== req.user._id.toString()) {
+      // Check if user owns the resource or is admin
+      const ownerField = resource.customer || resource.user || resource.provider;
+      if (ownerField && ownerField.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
         return res.status(403).json({
           success: false,
           message: 'Not authorized to access this resource'

@@ -31,7 +31,6 @@ export const SocketProvider = ({ children }) => {
 
       // Connection events
       newSocket.on('connect', () => {
-        console.log('Connected to server');
         setIsConnected(true);
 
         // Authenticate user
@@ -39,18 +38,15 @@ export const SocketProvider = ({ children }) => {
       });
 
       newSocket.on('disconnect', () => {
-        console.log('Disconnected from server');
         setIsConnected(false);
       });
 
       // Online status events
       newSocket.on('userOnline', ({ userId }) => {
-        console.log(`User ${userId} came online`);
         setOnlineUsers(prev => new Set(prev).add(userId));
       });
 
       newSocket.on('userOffline', ({ userId }) => {
-        console.log(`User ${userId} went offline`);
         setOnlineUsers(prev => {
           const newSet = new Set(prev);
           newSet.delete(userId);
@@ -58,15 +54,22 @@ export const SocketProvider = ({ children }) => {
         });
       });
 
+      // Order and reservation events
+      newSocket.on('order_updated', (data) => {
+        window.dispatchEvent(new CustomEvent('orderUpdated', { detail: data }));
+      });
+
+      newSocket.on('reservation_updated', (data) => {
+        window.dispatchEvent(new CustomEvent('reservationUpdated', { detail: data }));
+      });
+
       // Message events
       newSocket.on('new_message', (data) => {
-        console.log('New message received:', data);
         // Emit custom event for components to listen to
         window.dispatchEvent(new CustomEvent('newMessage', { detail: data }));
       });
 
       newSocket.on('message_sent', (data) => {
-        console.log('Message sent confirmation:', data);
         window.dispatchEvent(new CustomEvent('messageSent', { detail: data }));
       });
 
@@ -76,12 +79,10 @@ export const SocketProvider = ({ children }) => {
       });
 
       newSocket.on('message_read', (data) => {
-        console.log('Message read:', data);
         window.dispatchEvent(new CustomEvent('messageRead', { detail: data }));
       });
 
       newSocket.on('messages_seen', (data) => {
-        console.log('Messages seen:', data);
         window.dispatchEvent(new CustomEvent('messagesSeen', { detail: data }));
       });
 

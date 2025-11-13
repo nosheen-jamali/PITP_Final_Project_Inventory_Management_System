@@ -13,6 +13,7 @@ const userSchema = new mongoose.Schema({
     required: [true, 'Email is required'],
     unique: true,
     lowercase: true,
+    index: true,
     validate: {
       validator: function(email) {
         return /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/.test(email);
@@ -36,47 +37,29 @@ const userSchema = new mongoose.Schema({
       message: 'Please enter a valid phone number'
     }
   },
-  userType: {
-    type: String,
-    enum: ['worker', 'client', 'admin'],
-    required: [true, 'User type is required']
-  },
   role: {
     type: String,
-    enum: ['user', 'admin', 'moderator'],
-    default: 'user'
+    enum: ['admin', 'staff', 'customer'],
+    default: 'customer',
+    required: [true, 'Role is required']
   },
   profile: {
     avatar: {
       type: String,
       default: ''
     },
-    bio: {
-      type: String,
-      maxlength: [500, 'Bio cannot be more than 500 characters'],
-      default: ''
-    },
-    location: {
+    address: {
       type: String,
       default: ''
     },
-    experience: {
+    position: {
       type: String,
       default: ''
     },
-    skills: [{
+    department: {
       type: String,
-      trim: true
-    }],
-    rating: {
-      type: Number,
-      min: 0,
-      max: 5,
-      default: 0
-    },
-    reviewCount: {
-      type: Number,
-      default: 0
+      enum: ['kitchen', 'service', 'management', ''],
+      default: ''
     }
   },
   isVerified: {
@@ -99,9 +82,8 @@ const userSchema = new mongoose.Schema({
 });
 
 // Index for better query performance
-userSchema.index({ email: 1 });
-userSchema.index({ userType: 1 });
-userSchema.index({ 'profile.skills': 1 });
+userSchema.index({ role: 1 });
+userSchema.index({ 'profile.department': 1 });
 
 // Virtual for full profile info
 userSchema.virtual('fullProfile').get(function() {
@@ -110,7 +92,7 @@ userSchema.virtual('fullProfile').get(function() {
     name: this.name,
     email: this.email,
     phone: this.phone,
-    userType: this.userType,
+    role: this.role,
     isVerified: this.isVerified,
     createdAt: this.createdAt
   };
